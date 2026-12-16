@@ -1145,7 +1145,24 @@ VIEWS.conta = async () => {
     e.preventDefault();
     busy($('button', f), async () => { await api('/auth/password', { method: 'PUT', body: Object.fromEntries(new FormData(f)) }); f.reset(); toast('Senha trocada.'); });
   });
-  return h('div', { class: 'stack' }, h('h1', {}, 'Minha conta'), h('div', { class: 'card' }, h('b', {}, state.user.name), h('div', { class: 'muted' }, state.user.email)), f);
+  // Chave de API: para ligar outro sistema (como o Zayed AI) a esta conta.
+  const k = await api('/auth/api-key');
+  const out = h('div', { class: 'muted' }, k.has ? `Chave atual: ${k.hint}` : 'Nenhuma chave criada.');
+  const gerar = h('button', { class: 'btn', type: 'button' }, k.has ? 'Gerar chave nova' : 'Gerar chave');
+  gerar.addEventListener('click', () => {
+    if (k.has && !window.confirm('A chave atual para de funcionar. O sistema ligado a ela precisa receber a chave nova. Continuar?')) return;
+    busy(gerar, async () => {
+      const r = await api('/auth/api-key', { method: 'POST' });
+      k.has = true;
+      gerar.textContent = 'Gerar chave nova';
+      const campo = h('input', { class: 'input', readonly: true, value: r.key, style: 'font-family:monospace' });
+      out.replaceChildren(h('div', {}, 'Copie agora: ela não aparece de novo.'), campo);
+      campo.select();
+    });
+  });
+  const chave = h('div', { class: 'card stack', style: 'max-width:420px' }, h('h3', {}, 'Chave de API'),
+    h('div', { class: 'muted' }, 'Liga outro sistema, como o Zayed AI, a esta conta. Os áudios gerados por ele saem do saldo desta conta.'), out, gerar);
+  return h('div', { class: 'stack' }, h('h1', {}, 'Minha conta'), h('div', { class: 'card' }, h('b', {}, state.user.name), h('div', { class: 'muted' }, state.user.email)), chave, f);
 };
 
 // ---------- administração ----------

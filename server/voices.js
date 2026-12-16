@@ -108,6 +108,11 @@ voicesRouter.post('/voices/clone', express.raw({ type: () => true, limit: '21mb'
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?)`).run(req.user.id, name, ref.file, ref.seconds, language, String(req.query.description || '').slice(0, 200), pub ? 1 : 0, temp ? 1 : 0, String(req.ip || '').slice(0, 60));
   const v = db.prepare('SELECT * FROM voices WHERE id = ?').get(lastInsertRowid);
   if (temp) return res.status(201).json({ voice: voiceOut(v), sample: null });
+  if (req.query.sample === '0') { // pedido de outro sistema (chave de API): sem amostra
+    const charged0 = spend(req.user.id, cost, 'clone', `Voz clonada: ${name}`);
+    logUsage(req.user.id, 'clone', 1, charged0);
+    return res.status(201).json({ voice: voiceOut(v), sample: null });
+  }
   const charged = spend(req.user.id, cost, 'clone', `Voz clonada: ${name}`);
   logUsage(req.user.id, 'clone', 1, charged);
   // Amostra grátis para o cliente ouvir na hora.
@@ -290,6 +295,10 @@ voicesRouter.post('/tts', wrap(async (req, res) => {
   const audio = await engine.speak({ ref: v.ref, voiceModel: v.pro_status === 'pronta' ? v.pro_key : undefined, text, ...settings });
   const charged = spend(req.user.id, tokens, 'tts', `Áudio com ${v.name} (${text.length} caracteres)`);
   logUsage(req.user.id, 'tts', text.length, charged);
+  if (req.query.raw === '1') { // outro sistema (chave de API): devolve o próprio áudio
+    res.set('X-Tokens', String(charged));
+    return res.status(201).type(audio.mime).send(audio.buf);
+  }
   res.status(201).json(addGeneration(req.user.id, { kind: 'tts', voice_id: v.id, voice_name: v.name, text, chars: text.length, tokens: charged, settings, file: saveAudio(req.user.id, audio), mime: audio.mime }));
 }));
 

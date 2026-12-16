@@ -1,11 +1,18 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import crypto from 'node:crypto';
 import { db, getSecret, num, fail, wrap } from './db.js';
 import { isOwner, isAdmin, accountState, ledger } from './tokens.js';
 
 const SECRET = getSecret();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Chave de API: outros sistemas (como o Zayed AI) usam a conta sem login. Guardamos só o resumo (hash) da chave.
+const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+if (!cols.includes('api_key_hash')) db.exec('ALTER TABLE users ADD COLUMN api_key_hash TEXT');
+if (!cols.includes('api_key_hint')) db.exec('ALTER TABLE users ADD COLUMN api_key_hint TEXT');
+const keyHash = (k) => crypto.createHash('sha256').update(k).digest('hex');
 
 const sign = (u) => jwt.sign({ sub: u.id }, SECRET, { expiresIn: '30d' });
 
@@ -60,8 +67,9 @@ export function requireAuth(req, res, next) {
   const h = req.get('authorization') || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   try {
-    const { sub } = jwt.verify(token, SECRET);
-    const u = db.prepare('SELECT * FROM users WHERE id = ?').get(sub);
+    const u = token.startsWith('zv_')
+      ? db.prepare('SELECT * FROM users WHERE api_key_hash = ?').get(keyHash(token))
+      : db.prepare('SELECT * FROM users WHERE id = ?').get(jwt.verify(token, SECRET).sub);
     if (!u || u.blocked) throw new Error();
     req.user = u;
     next();
@@ -73,6 +81,19 @@ export const adminOnly = (req, res, next) => (isAdmin(req.user) ? next() : res.s
 export const ownerOnly = (req, res, next) => (isOwner(req.user) ? next() : res.status(403).json({ error: 'Só o dono da plataforma.' }));
 
 authRouter.get('/me', requireAuth, (req, res) => res.json(publicUser(req.user)));
+
+// Chave de API da conta (aparece inteira só na hora de criar).
+authRouter.get('/api-key', requireAuth, (req, res) => res.json({ has: !!req.user.api_key_hash, hint: req.user.api_key_hint || '' }));
+authRouter.post('/api-key', requireAuth, (req, res) => {
+  const key = `zv_${crypto.randomBytes(24).toString('hex')}`;
+  const hint = `zv_••••${key.slice(-4)}`;
+  db.prepare('UPDATE users SET api_key_hash = ?, api_key_hint = ? WHERE id = ?').run(keyHash(key), hint, req.user.id);
+  res.status(201).json({ key, hint });
+});
+authRouter.delete('/api-key', requireAuth, (req, res) => {
+  db.prepare('UPDATE users SET api_key_hash = NULL, api_key_hint = NULL WHERE id = ?').run(req.user.id);
+  res.json({ ok: true });
+});
 
 authRouter.put('/password', requireAuth, wrap(async (req, res) => {
   const { current, password } = req.body || {};
