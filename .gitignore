@@ -1,0 +1,10 @@
+node_modules/
+data/
+.env
+*.log
+data-teste/
+.env.test
+__pycache__/
+*.pyc
+.env.*
+!.env.example

@@ -1,0 +1,6 @@
+# Motor de voz do Zayed Voz (Python 3.11). Instale o PyTorch com CUDA antes, conforme pytorch.org.
+chatterbox-tts>=0.1.4
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+soundfile>=0.12

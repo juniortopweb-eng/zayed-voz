@@ -1,0 +1,7 @@
+# Motor de design de voz (Parler-TTS). Ambiente separado do motor principal (outra versão do transformers).
+git+https://github.com/huggingface/parler-tts.git
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+soundfile>=0.12
+sentencepiece==0.2.0

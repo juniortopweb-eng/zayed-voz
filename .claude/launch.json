@@ -1,0 +1,14 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "zayed-voz-teste",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--env-file-if-exists=.env.test",
+        "server/index.js"
+      ],
+      "port": 3100
+    }
+  ]
+}

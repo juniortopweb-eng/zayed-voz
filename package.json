@@ -1,0 +1,20 @@
+{
+  "name": "zayed-voz",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zayed Voz — clonagem de voz, texto para fala e design de voz com cobrança em tokens",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "undici": "^7.30.5"
+  }
+}

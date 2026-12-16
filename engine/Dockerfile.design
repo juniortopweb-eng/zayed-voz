@@ -1,0 +1,14 @@
+# Motor de design de voz do Zayed Voz (Parler-TTS) para servidores com GPU NVIDIA.
+# docker build -f Dockerfile.design -t zayed-voz-design .
+# docker run -d --gpus all --restart unless-stopped -p 8801:8801 -e ENGINE_TOKEN=uma-senha-longa -v hf-cache:/root/.cache/huggingface zayed-voz-design
+FROM pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime
+
+RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 git && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements-design.txt .
+RUN pip install --no-cache-dir -r requirements-design.txt
+COPY design_server.py .
+
+ENV ENGINE_DEVICE=cuda
+EXPOSE 8801
+CMD ["uvicorn", "design_server:app", "--host", "0.0.0.0", "--port", "8801", "--workers", "1"]
