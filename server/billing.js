@@ -47,6 +47,8 @@ async function mp(path, init = {}) {
   return j;
 }
 function notifyUrl() {
+  // Com a ponte PHP, o aviso precisa passar por ela: PIX_NOTIFY_URL=https://site/ponte/index.php?p=/api/public/pix
+  if (String(process.env.PIX_NOTIFY_URL || '').startsWith('https://')) return process.env.PIX_NOTIFY_URL;
   const base = String(process.env.PUBLIC_URL || '').replace(/\/+$/, '');
   return base.startsWith('https://') ? `${base}/api/public/pix` : '';
 }

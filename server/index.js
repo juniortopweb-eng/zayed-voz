@@ -17,6 +17,15 @@ const { adminRouter } = await import('./admin.js');
 const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
+// Numa pasta do site (ex.: /zayed-voz) quando o Nginx não tira a pasta do endereço: BASE_PATH=/zayed-voz.
+const BASE = String(process.env.BASE_PATH || '').replace(/\/+$/, '');
+if (BASE) {
+  app.use((req, res, next) => {
+    if (req.url === BASE || req.url.startsWith(`${BASE}?`)) return res.redirect(301, `${BASE}/${req.url.slice(BASE.length)}`);
+    if (req.url.startsWith(`${BASE}/`)) req.url = req.url.slice(BASE.length);
+    next();
+  });
+}
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
   next();
@@ -30,8 +39,10 @@ app.use('/api', requireAuth, voicesRouter, billingRouter, adminRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
 
 const pub = path.join(ROOT, 'public');
-app.use(express.static(pub, { extensions: ['html'] }));
-app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(pub, 'index.html')));
+// A página sempre vem do servidor (os arquivos dela levam ?v=, então podem ficar em cache).
+const noCache = (res) => res.set('Cache-Control', 'no-cache');
+app.use(express.static(pub, { extensions: ['html'], setHeaders: (res, file) => file.endsWith('.html') && noCache(res) }));
+app.get(/^\/(?!api\/).*/, (req, res) => { noCache(res); res.sendFile(path.join(pub, 'index.html')); });
 
 const PORT = Number(process.env.PORT) || 3100;
 const server = app.listen(PORT, () => console.log(`Zayed Voz rodando em http://localhost:${PORT}`));

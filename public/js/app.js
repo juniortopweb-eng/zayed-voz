@@ -1,5 +1,11 @@
 // Zayed Voz — painel do cliente e do administrador (sem framework, rotas por #).
+// Endereço da API: 'api' (relativo, serve na raiz ou numa pasta) ou uma ponte, ex.: window.__ZV_API__ = '/ponte/index.php?p=/api'.
 const API = (window.__ZV_API__ || 'api').replace(/\/+$/, '');
+/** Na ponte, o caminho inteiro (com a consulta) vai codificado dentro de p=. */
+const apiUrl = (path) => {
+  const i = API.indexOf('?p=');
+  return i < 0 ? `${API}${path}` : `${API.slice(0, i)}?p=${encodeURIComponent(API.slice(i + 3) + path)}`;
+};
 const state = { token: localStorage.getItem('zv_token') || '', user: null, config: null, myVoices: null, library: null, pick: null };
 
 // ---------- utilidades ----------
@@ -45,7 +51,7 @@ const hue = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 
 const avatar = (name) => h('div', { class: 'avatar', style: `background:hsl(${hue(name)} 55% 22%);color:hsl(${hue(name)} 90% 78%)` }, initials(name));
 
 async function api(path, { method = 'GET', body, raw, headers = {}, blob = false } = {}) {
-  const r = await fetch(`${API}${path}`, {
+  const r = await fetch(apiUrl(path), {
     method,
     headers: { ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}), ...(body !== undefined && !raw ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: raw ?? (body !== undefined ? JSON.stringify(body) : undefined),
