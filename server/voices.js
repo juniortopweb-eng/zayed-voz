@@ -210,6 +210,16 @@ voicesRouter.get('/voices/:id/pro', wrap(async (req, res) => {
   res.json(voiceOut(db.prepare('SELECT * FROM voices WHERE id = ?').get(v.id)));
 }));
 
+// Transcrição de áudio (o Zayed AI usa para ouvir as mensagens de voz dos clientes).
+// shortcut: não desconta tokens aqui (o Zayed AI já cobra a transcrição do cliente dele); cobrar se virar recurso do site.
+voicesRouter.post('/stt', express.raw({ type: () => true, limit: '25mb' }), wrap(async (req, res) => {
+  if (!engine.ready()) throw fail(409, 'O motor de voz ainda não foi ativado. Fale com o suporte.');
+  if (!Buffer.isBuffer(req.body) || req.body.length < 500) throw fail(400, 'Envie o áudio.');
+  const mime = String(req.get('content-type') || 'audio/ogg').split(';')[0].trim();
+  const language = LANG_IDS.includes(req.query.language) ? req.query.language : 'pt';
+  res.json(await engine.transcribe(req.body, mime, language));
+}));
+
 voicesRouter.post('/warm/:which', (req, res) => {
   engine.warm(req.params.which === 'design' ? 'design' : 'motor');
   res.json({ ok: true });

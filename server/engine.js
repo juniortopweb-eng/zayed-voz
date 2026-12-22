@@ -292,6 +292,27 @@ export async function trainDelete(key) {
 
 /** Situação do motor (para o painel do administrador). */
 // Acorda a máquina do motor (na Modal ela desliga quando fica parada e leva ~1 min para ligar).
+/** Transcreve um áudio (mensagem de voz) no motor (Whisper). Devolve { text, seconds }. */
+export async function transcribe(buf, mime = 'audio/ogg', language = 'pt') {
+  if (FAKE()) return { text: 'Transcrição de teste: olá, eu queria saber o preço e quanto tempo demora para chegar.', seconds: 5 };
+  const form = new FormData();
+  form.append('language', language);
+  form.append('audio', new Blob([buf], { type: mime }), 'audio');
+  let r;
+  try {
+    r = await fetch(`${URL_()}/stt`, { method: 'POST', body: form, headers: TOKEN() ? { Authorization: `Bearer ${TOKEN()}` } : {}, signal: AbortSignal.timeout(300000), dispatcher: slow });
+  } catch (e) {
+    throw fail(503, 'O motor de voz está desligado ou ocupado. Tente de novo em instantes.');
+  }
+  if (!r.ok) {
+    let msg = '';
+    try { msg = (await r.json()).detail || ''; } catch {}
+    throw fail(r.status === 401 ? 500 : 422, r.status === 401 ? 'O motor de voz recusou a senha do servidor. Confira em Administração › Ajustes.' : `O motor não transcreveu o áudio${msg ? `: ${msg}` : '.'}`);
+  }
+  const j = await r.json();
+  return { text: String(j.text || '').trim(), seconds: Number(j.seconds) || 0 };
+}
+
 // Chamado quando o cliente abre o site: enquanto ele escolhe o áudio e digita, a máquina já liga.
 const lastWarm = {};
 export function warm(which = 'motor') {

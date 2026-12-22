@@ -2,6 +2,7 @@
 Motor de voz do Zayed Voz, versão 3: o mesmo VoxCPM2 do motor 2, rodando no Nano-vLLM (nano-vllm-voxcpm, MIT),
 cerca de 3× mais rápido. Mesmo contrato do motor 1 e 2 (o site não muda):
   GET  /health  -> situação do motor
+  POST /stt     -> multipart: audio, language -> {text, seconds} (transcrição com Whisper)
   POST /tts     -> multipart: text, language, exaggeration, cfg_weight, temperature, ref (WAV) ou voice_model -> audio/wav
 
 O que faz em cada pedido:
@@ -237,6 +238,36 @@ async def health(authorization: str | None = Header(default=None)):
     check(authorization)
     return {"model": "voxcpm2-nanovllm", "device": "cuda", "gpu": torch.cuda.get_device_name(0), "languages": sorted(LANGS),
             "sample_rate": S.get("sr"), "best_of": BEST_OF}
+
+
+STT_MAX_S = 600  # 10 min por áudio
+
+
+def _stt(data: bytes, language: str):
+    import librosa
+    y, _ = librosa.load(io.BytesIO(data), sr=16000, mono=True)
+    y = y[: STT_MAX_S * 16000]
+    if len(y) < 1600:
+        return "", 0.0
+    txt = S["asr"](y.copy(), chunk_length_s=30, batch_size=8,
+                   generate_kwargs={"language": WHISPER_LANG.get(language, "portuguese"), "task": "transcribe"})["text"].strip()
+    return txt, round(len(y) / 16000, 1)
+
+
+@app.post("/stt")
+async def stt(audio: UploadFile = File(...), language: str = Form("pt"), authorization: str | None = Header(default=None)):
+    """Transcreve um áudio (ex.: mensagem de voz do WhatsApp). Devolve {text, seconds}."""
+    check(authorization)
+    data = await audio.read()
+    if len(data) < 500:
+        raise HTTPException(400, "áudio vazio")
+    if language not in LANGS:
+        raise HTTPException(400, "idioma não suportado")
+    try:
+        text, secs = await asyncio.to_thread(_stt, data, language)
+    except Exception as e:
+        raise HTTPException(400, f"não deu para ler o áudio: {str(e)[:200]}")
+    return {"text": text, "seconds": secs}
 
 
 @app.post("/tts")
