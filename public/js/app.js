@@ -1111,6 +1111,29 @@ function showPix(pay) {
   }, 4000);
 }
 
+// Cupom: com um código válido, a pessoa escolhe quantos tokens quer e não paga nada.
+function couponForm() {
+  const f = h('form', { class: 'card stack', style: 'max-width:520px' },
+    h('h3', {}, '🎟️ Tenho um cupom'),
+    h('p', { class: 'muted small' }, 'Digite o código do cupom e quantos tokens você quer. Com cupom não há pagamento.'),
+    h('div', { class: 'grid g2' },
+      h('div', {}, h('label', { class: 'f', for: 'cpCode' }, 'Código do cupom'), h('input', { class: 'input', id: 'cpCode', name: 'code', required: true, autocomplete: 'off', style: 'text-transform:uppercase' })),
+      h('div', {}, h('label', { class: 'f', for: 'cpTokens' }, 'Quantos tokens'), h('input', { class: 'input', id: 'cpTokens', name: 'tokens', type: 'number', min: 1, max: 100000000, step: 1, value: 100000, required: true }))),
+    h('button', { class: 'btn primary', type: 'submit' }, 'Pegar tokens'),
+  );
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    busy($('button[type=submit]', f), async () => {
+      const s = await api('/billing/coupon', { method: 'POST', body: { code: d.code, tokens: Number(d.tokens) } });
+      toast(`Pronto! ${fmt(Number(d.tokens))} tokens adicionados. Saldo: ${fmt(s.tokens)}.`);
+      await refreshMe();
+      render();
+    });
+  });
+  return f;
+}
+
 VIEWS.planos = async () => {
   const [b, led, pays] = await Promise.all([api('/billing'), api('/billing/ledger'), api('/billing/payments')]);
   const s = b.state;
@@ -1131,6 +1154,7 @@ VIEWS.planos = async () => {
     ))),
     h('h2', {}, 'Pacotes de tokens avulsos'),
     h('div', { class: 'grid g3' }, b.packs.map((p) => h('div', { class: 'card plan' }, h('h3', {}, p.name), h('div', { class: 'price' }, p.price), h('p', { class: 'muted small' }, `${fmt(p.tokens)} tokens · não expiram`), h('button', { class: 'btn', onclick: () => buy('pack', p) }, 'Comprar')))),
+    couponForm(),
     h('div', { class: 'grid g2' },
       h('div', { class: 'card' }, h('h3', {}, 'Extrato'), led.length ? h('table', {}, h('tbody', {}, led.slice(0, 30).map((l) => h('tr', {}, h('td', { class: 'small muted' }, when(l.created_at)), h('td', {}, l.note), h('td', { style: `text-align:right;color:${l.delta > 0 ? 'var(--ok)' : 'var(--muted)'}` }, `${l.delta > 0 ? '+' : ''}${fmt(l.delta)}`))))) : h('p', { class: 'muted' }, 'Sem movimentos.')),
       h('div', { class: 'card' }, h('h3', {}, 'Pagamentos'), pays.length ? h('table', {}, h('tbody', {}, pays.map((p) => h('tr', {}, h('td', { class: 'small muted' }, when(p.created_at)), h('td', {}, p.description), h('td', {}, p.amount),
@@ -1176,7 +1200,7 @@ VIEWS.admin = async () => {
   let tab = 'geral';
   const body = h('div');
   const tabs = h('div', { class: 'tabs' });
-  const T = { geral: 'Visão geral', clientes: 'Clientes', catalogo: 'Planos e pacotes', ajustes: 'Ajustes' };
+  const T = { geral: 'Visão geral', clientes: 'Clientes', catalogo: 'Planos e pacotes', cupons: 'Cupons', ajustes: 'Ajustes' };
   const draw = async () => {
     tabs.replaceChildren(...Object.entries(T).filter(([k]) => state.user.owner || ['geral', 'clientes'].includes(k)).map(([k, l]) => h('button', { class: tab === k ? 'on' : '', onclick: () => { tab = k; draw(); } }, l)));
     body.replaceChildren(h('div', { class: 'empty' }, 'Carregando...'));
@@ -1253,6 +1277,35 @@ const ADMIN = {
       h('div', { class: 'row between' }, h('h3', {}, kind === 'plans' ? 'Planos (30 dias)' : 'Pacotes de tokens'), h('button', { class: 'btn sm primary', onclick: () => edit(kind) }, '+ Novo')),
       h('table', {}, h('tbody', {}, rows.map((r) => h('tr', {}, h('td', {}, h('b', {}, r.name), r.active ? '' : h('span', { class: 'pill' }, ' fora de venda')), h('td', {}, reaisC(r.price_cents)), h('td', {}, `${fmt(r.tokens)} tokens`), kind === 'plans' && h('td', {}, `${r.max_voices} vozes`), h('td', {}, h('button', { class: 'btn sm', onclick: () => edit(kind, r) }, 'Editar')))))));
     return h('div', { class: 'grid g2' }, table('plans', cat.plans), table('packs', cat.packs));
+  },
+  async cupons() {
+    const list = await api('/admin/coupons');
+    const f = h('form', { class: 'card stack' },
+      h('h3', {}, 'Novo cupom'),
+      h('p', { class: 'muted small' }, 'Quem tiver o código escolhe quantos tokens quer, sem pagar. O cupom não expira: para parar de valer, desative.'),
+      h('div', {}, h('label', { class: 'f', for: 'cNew' }, 'Código (deixe vazio para gerar um difícil de adivinhar)'), h('input', { class: 'input', id: 'cNew', name: 'code', autocomplete: 'off', style: 'text-transform:uppercase' })),
+      h('div', {}, h('label', { class: 'f', for: 'cNote' }, 'Anotação (para quem é)'), h('input', { class: 'input', id: 'cNote', name: 'note', placeholder: 'Ex.: Zayed AI, uso próprio' })),
+      h('button', { class: 'btn primary', type: 'submit' }, 'Criar cupom'),
+    );
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      busy($('button[type=submit]', f), async () => {
+        const c = await api('/admin/coupons', { method: 'POST', body: Object.fromEntries(new FormData(f)) });
+        toast(`Cupom ${c.code} criado.`);
+        ADMIN_reload();
+      });
+    });
+    const table = h('div', { class: 'card', style: 'overflow:auto' }, h('h3', {}, 'Cupons'), list.length ? h('table', {},
+      h('thead', {}, h('tr', {}, ['Código', 'Anotação', 'Usos', 'Tokens dados', 'Criado', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, list.map((c) => h('tr', {},
+        h('td', {}, h('b', {}, c.code), c.active ? '' : h('span', { class: 'pill bad' }, ' desativado')),
+        h('td', { class: 'small muted' }, c.note || '—'), h('td', {}, fmt(c.uses)), h('td', {}, fmt(c.tokens_given)), h('td', { class: 'small muted' }, day(c.created_at)),
+        h('td', {}, h('div', { class: 'row' },
+          h('button', { class: 'btn sm', onclick: () => navigator.clipboard?.writeText(c.code).then(() => toast('Código copiado.')) }, 'Copiar'),
+          h('button', { class: `btn sm ${c.active ? 'danger' : ''}`, onclick: async () => {
+            try { await api(`/admin/coupons/${c.id}`, { method: 'POST', body: { active: !c.active } }); ADMIN_reload(); } catch (er) { toast(er.message, true); }
+          } }, c.active ? 'Desativar' : 'Reativar'))))))) : h('p', { class: 'muted' }, 'Nenhum cupom criado.'));
+    return h('div', { class: 'grid g2' }, f, table);
   },
   async ajustes() {
     const s = await api('/admin/settings');

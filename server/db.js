@@ -128,6 +128,17 @@ db.exec(`
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
+
+  -- Cupons do dono: quem tem o código pega quantos tokens quiser, sem pagar. Não expiram (só desativando).
+  CREATE TABLE IF NOT EXISTS coupons (
+    id           INTEGER PRIMARY KEY,
+    code         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    note         TEXT NOT NULL DEFAULT '',
+    active       INTEGER NOT NULL DEFAULT 1,
+    uses         INTEGER NOT NULL DEFAULT 0,
+    tokens_given INTEGER NOT NULL DEFAULT 0,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  );
 `);
 
 // Bancos criados antes da voz instantânea.

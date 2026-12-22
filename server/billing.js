@@ -181,6 +181,26 @@ billingRouter.get('/billing/payments/:id', wrap(async (req, res) => {
   if (!p) throw fail(404, 'Pagamento não encontrado.');
   res.json(payOut(await refresh(p)));
 }));
+// Cupom do dono: soma os tokens pedidos sem pagamento. Tentativas erradas são limitadas para ninguém adivinhar códigos.
+export const COUPON_MAX = 100_000_000;
+const couponMiss = new Map(); // usuário -> [horários das tentativas erradas]
+billingRouter.post('/billing/coupon', wrap(async (req, res) => {
+  const now = Date.now();
+  const misses = (couponMiss.get(req.user.id) || []).filter((t) => now - t < 3600_000);
+  if (misses.length >= 10) throw fail(429, 'Muitas tentativas com cupom errado. Tente de novo daqui a uma hora.');
+  const code = String(req.body?.code || '').trim();
+  const tokens = Math.trunc(Number(req.body?.tokens) || 0);
+  if (tokens < 1 || tokens > COUPON_MAX) throw fail(400, `Escolha de 1 a ${COUPON_MAX.toLocaleString('pt-BR')} tokens.`);
+  const c = code && db.prepare('SELECT * FROM coupons WHERE code = ? AND active = 1').get(code);
+  if (!c) {
+    couponMiss.set(req.user.id, [...misses, now]);
+    throw fail(400, 'Cupom inválido ou desativado.');
+  }
+  ledger(req.user.id, tokens, 'coupon', `Cupom ${c.code}`);
+  db.prepare('UPDATE coupons SET uses = uses + 1, tokens_given = tokens_given + ? WHERE id = ?').run(tokens, c.id);
+  res.json(accountState(req.user.id));
+}));
+
 // Modo de teste: simula o Pix pago.
 billingRouter.post('/billing/payments/:id/fake-pay', wrap(async (req, res) => {
   const p = db.prepare("SELECT * FROM payments WHERE id = ? AND user_id = ? AND provider = 'fake'").get(req.params.id, req.user.id);

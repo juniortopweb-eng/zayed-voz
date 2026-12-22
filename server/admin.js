@@ -1,5 +1,6 @@
 // Administração: clientes, tokens, planos, pacotes, ajustes do motor e dos pagamentos, relatório.
 import { Router } from 'express';
+import crypto from 'node:crypto';
 import { db, setting, setSetting, num, fail, wrap, SETTING_KEYS } from './db.js';
 import { adminOnly, ownerOnly } from './auth.js';
 import { ledger, accountState, isOwner } from './tokens.js';
@@ -97,6 +98,25 @@ adminRouter.post('/admin/catalog/:kind', ownerOnly, wrap(async (req, res) => {
 
 // ---------- ajustes ----------
 const SECRET_KEYS = ['engine_token', 'mp_token'];
+// ---------- cupons (só o dono) ----------
+const couponOut = (c) => ({ ...c, active: !!c.active });
+adminRouter.get('/admin/coupons', ownerOnly, (req, res) => {
+  res.json(db.prepare('SELECT * FROM coupons ORDER BY id DESC').all().map(couponOut));
+});
+adminRouter.post('/admin/coupons', ownerOnly, wrap(async (req, res) => {
+  // Sem código digitado: gera um difícil de adivinhar.
+  const code = String(req.body?.code || '').trim().toUpperCase() || `ZV-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  if (!/^[A-Z0-9_-]{4,40}$/.test(code)) throw fail(400, 'O código pode ter de 4 a 40 letras, números, - ou _.');
+  if (db.prepare('SELECT 1 FROM coupons WHERE code = ?').get(code)) throw fail(409, 'Já existe um cupom com esse código.');
+  const { lastInsertRowid } = db.prepare('INSERT INTO coupons (code, note) VALUES (?, ?)').run(code, String(req.body?.note || '').trim().slice(0, 120));
+  res.status(201).json(couponOut(db.prepare('SELECT * FROM coupons WHERE id = ?').get(lastInsertRowid)));
+}));
+adminRouter.post('/admin/coupons/:id', ownerOnly, wrap(async (req, res) => {
+  const r = db.prepare('UPDATE coupons SET active = ? WHERE id = ?').run(req.body?.active ? 1 : 0, Number(req.params.id));
+  if (!r.changes) throw fail(404, 'Cupom não encontrado.');
+  res.json(couponOut(db.prepare('SELECT * FROM coupons WHERE id = ?').get(Number(req.params.id))));
+}));
+
 adminRouter.get('/admin/settings', ownerOnly, (req, res) => {
   const out = {};
   for (const k of SETTING_KEYS) out[k] = SECRET_KEYS.includes(k) ? mask(setting(k)) : setting(k);
