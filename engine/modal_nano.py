@@ -33,7 +33,7 @@ image = (
     gpu="L4",
     volumes={"/cache": cache},
     secrets=[modal.Secret.from_name("zayed-voz-engine")],
-    scaledown_window=120,  # desliga depois de 2 min parado
+    scaledown_window=900,  # desliga depois de 15 min parado (conversa por áudio fica rápida)
     timeout=1800,
     max_containers=1,
 )
