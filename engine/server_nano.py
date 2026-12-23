@@ -98,6 +98,9 @@ def split_text(text):
             cur = f"{cur} {s}".strip()
     if cur:
         out.append(cur)
+    # Trecho final muito curto ("Posso ajudar?") sozinho costuma sair embolado: junta com o anterior.
+    if len(out) > 1 and len(out[-1]) < 40 and len(out[-2]) + len(out[-1]) < CHUNK + 60:
+        out[-2] = f"{out[-2]} {out.pop()}"
     return out
 
 
@@ -322,6 +325,7 @@ async def tts(
     pieces = []
     for p in partes:
         pieces += [p, gap]
-    audio = np.concatenate(pieces[:-1])
+    pieces[-1] = np.zeros(int(S["sr"] * 0.35), dtype=np.float32)  # silêncio no fim: o player não corta a última palavra
+    audio = np.concatenate(pieces)
     audio = audio / max(1.0, float(np.abs(audio).max()) / 0.98)
     return Response(_wav(audio, S["sr"]), media_type="audio/wav", headers={"X-Semelhanca": json.dumps(notas)})
