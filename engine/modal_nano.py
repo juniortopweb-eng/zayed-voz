@@ -21,7 +21,7 @@ image = (
     .run_commands("pip install flash-attn==2.8.3 --no-build-isolation")
     .pip_install("nano-vllm-voxcpm==2.0.5", "soundfile", "librosa", "transformers>=4.51", "speechbrain>=1.0.3",
                  "fastapi>=0.115", "python-multipart>=0.0.9", "httpx")
-    .env({"HF_XET_CACHE": "/tmp/hf-xet", "HF_HOME": "/cache/hf", "LANG": "C.UTF-8", "PYTHONUTF8": "1",
+    .env({"HF_XET_CACHE": "/tmp/hf-xet", "HF_HOME": "/cache/hf", "LANG": "C.UTF-8", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True", "PYTHONUTF8": "1",
           "OLD_MOTOR_URL": "https://juniortopweb--zayed-voz-motor-motor.us-east.modal.run", "LIMPEZA_APP": "zayed-voz-motor2",
           "MOTOR2_URL": "https://juniortopweb--zayed-voz-motor2-motor.us-east.modal.run"})
     .add_local_file("server_nano.py", "/root/server_nano.py")
