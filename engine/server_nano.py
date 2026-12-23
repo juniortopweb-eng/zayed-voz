@@ -37,8 +37,6 @@ TEMPERATURE = float(os.environ.get("ENGINE_TEMPERATURE", "0.9"))
 # da última palavra é cortado. Textos longos (acima de BEST_OF_LIMIT) usam CLAREZA_N versões por trecho.
 CLAREZA = os.environ.get("ENGINE_CLAREZA", "1") == "1"
 CLAREZA_N = int(os.environ.get("ENGINE_CLAREZA_N", "3"))
-# Corte depois da última palavra: desligado. O Whisper "completa" a palavra cortada e não percebe que a sílaba final sumiu.
-CORTA_FIM = os.environ.get("ENGINE_CORTA_FIM", "0") == "1"
 REF_CACHE = os.environ.get("REF_CACHE", "/cache/refs-v3")
 VOICES_DIR = os.environ.get("VOICES_DIR", "/cache/voices")
 OLD_MOTOR_URL = os.environ.get("OLD_MOTOR_URL", "").rstrip("/")
@@ -293,7 +291,7 @@ def corta_inicio(y, sr, ini_s):
     alvo = int(ini_s * sr)
     for s, e in iv:
         if e >= alvo - int(0.08 * sr) and s <= alvo + int(0.25 * sr):
-            corte = max(0, s - int(0.12 * sr))  # folga para não comer o começo da primeira sílaba
+            corte = max(0, s - int(0.04 * sr))
             if corte > int(0.2 * sr):
                 y = y[corte:].copy()
                 f = min(len(y), int(0.02 * sr))
@@ -340,8 +338,7 @@ async def melhor(v, texto, cfg, n, notas):
             # Corta antes da primeira e depois da última palavra certa; cada corte só fica se o Whisper confirmar
             # que nenhuma palavra do texto sumiu.
             y, nota = ws[i], cl[i]
-            cortes = ([lambda a: corta_fim(a, S["sr"], fim)] if CORTA_FIM else []) + [lambda a: corta_inicio(a, S["sr"], ini)]
-            for cortar in cortes:
+            for cortar in (lambda a: corta_fim(a, S["sr"], fim), lambda a: corta_inicio(a, S["sr"], ini)):
                 y2 = cortar(y)
                 if len(y2) < len(y):
                     n2 = clareza(texto, (await asyncio.to_thread(ouvir, [librosa.resample(y2, orig_sr=S["sr"], target_sr=16000)]))[0])
